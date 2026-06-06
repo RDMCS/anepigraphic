@@ -1,7 +1,41 @@
+// Polyfill for File global (fixes undici compatibility with Node 18)
+if (typeof global.File === 'undefined') {
+    global.File = class File extends Blob {
+        constructor(bits, filename, options) {
+            super(bits, options);
+            this.name = filename;
+            this.lastModified = options?.lastModified || Date.now();
+        }
+    };
+}
+
 const Discord = require('discord.js');
 const chalk = require('chalk');
+const express = require('express');
 require('dotenv').config({ path: './.env' }); // FIXED
 const axios = require('axios');
+
+// Webserver setup
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+app.get('/', (req, res) => {
+    res.json({ 
+        status: 'Bot is running',
+        timestamp: new Date().toISOString()
+    });
+});
+
+app.get('/health', (req, res) => {
+    res.json({ 
+        status: 'healthy',
+        uptime: process.uptime()
+    });
+});
+
+const server = app.listen(PORT, () => {
+    console.log(chalk.green(`Webserver listening on port ${PORT}`));
+});
 
 // Check if is up to date
 const { version } = require('.././package.json');
@@ -25,15 +59,21 @@ if (process.env.WEBHOOK_ID && process.env.WEBHOOK_TOKEN) {
     }
 }
 
-const startLogs = new Discord.WebhookClient({
+// Helper function to check if webhook is valid
+const isValidWebhook = (webhookObj) => {
+    return webhookObj && webhookObj.id && webhookObj.token && webhookObj.id.trim() !== '' && webhookObj.token.trim() !== '';
+};
+
+// Create webhook clients only if they have valid tokens
+const startLogs = isValidWebhook(webhook.startLogs) ? new Discord.WebhookClient({
     id: webhook.startLogs.id,
     token: webhook.startLogs.token,
-});
+}) : null;
 
-const shardLogs = new Discord.WebhookClient({
+const shardLogs = isValidWebhook(webhook.shardLogs) ? new Discord.WebhookClient({
     id: webhook.shardLogs.id,
     token: webhook.shardLogs.token,
-});
+}) : null;
 
 const manager = new Discord.ShardingManager('./src/bot.js', {
     totalShards: 'auto',
@@ -73,10 +113,17 @@ manager.on('shardCreate', shard => {
             }
         ])
         .setColor(config.colors.normal)
-    startLogs.send({
-        username: 'Bot Logs',
-        embeds: [embed],
-    });
+    
+    if (startLogs) {
+        startLogs.send({
+            username: 'Bot Logs',
+            embeds: [embed],
+        }).catch(() => {
+            console.log('Error sending shard creation log to webhook');
+        });
+    } else {
+        console.log('Webhook not configured, skipping shard creation log');
+    }
 
     console.log(chalk.blue(chalk.bold(`System`)), (chalk.white(`>>`)), (chalk.green(`Starting`)), chalk.red(`Shard #${shard.id + 1}`), (chalk.white(`...`)))
     console.log(`\u001b[0m`);
@@ -91,10 +138,15 @@ manager.on('shardCreate', shard => {
                 },
             ])
             .setColor(config.colors.normal)
-        shardLogs.send({
-            username: 'Bot Logs',
-            embeds: [embed]
-        });
+        
+        if (shardLogs) {
+            shardLogs.send({
+                username: 'Bot Logs',
+                embeds: [embed]
+            }).catch(() => {
+                console.log('Error sending shard death log to webhook');
+            });
+        }
 
         if (process.exitCode === null) {
             const embed = new Discord.EmbedBuilder()
@@ -110,10 +162,15 @@ manager.on('shardCreate', shard => {
                     }
                 ])
                 .setColor(config.colors.normal)
-            shardLogs.send({
-                username: 'Bot Logs',
-                embeds: [embed]
-            });
+            
+            if (shardLogs) {
+                shardLogs.send({
+                    username: 'Bot Logs',
+                    embeds: [embed]
+                }).catch(() => {
+                    console.log('Error sending shard exit code log to webhook');
+                });
+            }
         }
     });
 
@@ -122,41 +179,52 @@ manager.on('shardCreate', shard => {
             .setTitle(`🚨・Shard ${shard.id + 1}/${manager.totalShards} disconnected`)
             .setDescription("Dumping socket close event...")
             .setColor(config.colors.normal)
-        shardLogs.send({
-            username: 'Bot Logs',
-            embeds: [embed],
-        });
+        
+        if (shardLogs) {
+            shardLogs.send({
+                username: 'Bot Logs',
+                embeds: [embed],
+            }).catch(() => {
+                console.log('Error sending shard disconnect log to webhook');
+            });
+        }
     });
 
     shard.on("shardReconnecting", () => {
         const embed = new Discord.EmbedBuilder()
             .setTitle(`🚨・Reconnecting shard ${shard.id + 1}/${manager.totalShards}`)
             .setColor(config.colors.normal)
-        shardLogs.send({
-            username: 'Bot Logs',
-            embeds: [embed],
-        });
+        
+        if (shardLogs) {
+            shardLogs.send({
+                username: 'Bot Logs',
+                embeds: [embed],
+            }).catch(() => {
+                console.log('Error sending shard reconnect log to webhook');
+            });
+        }
     });
 });
 
 manager.spawn();
 
 // Webhooks
-const consoleLogs = new Discord.WebhookClient({
+const consoleLogs = isValidWebhook(webhook.consoleLogs) ? new Discord.WebhookClient({
     id: webhook.consoleLogs.id,
     token: webhook.consoleLogs.token,
-});
+}) : null;
 
-const warnLogs = new Discord.WebhookClient({
+const warnLogs = isValidWebhook(webhook.warnLogs) ? new Discord.WebhookClient({
     id: webhook.warnLogs.id,
     token: webhook.warnLogs.token,
-});
+}) : null;
 
 process.on('unhandledRejection', error => {
     console.error('Unhandled promise rejection:', error);
     if (error) if (error.length > 950) error = error.slice(0, 950) + '... view console for details';
     if (error.stack) if (error.stack.length > 950) error.stack = error.stack.slice(0, 950) + '... view console for details';
     if (!error.stack) return
+    
     const embed = new Discord.EmbedBuilder()
         .setTitle(`🚨・Unhandled promise rejection`)
         .addFields([
@@ -169,13 +237,16 @@ process.on('unhandledRejection', error => {
                 value: error.stack ? Discord.codeBlock(error.stack) : "No stack error",
             }
         ])
-    consoleLogs.send({
-        username: 'Bot Logs',
-        embeds: [embed],
-    }).catch(() => {
-        console.log('Error sending unhandled promise rejection to webhook')
-        console.log(error)
-    })
+    
+    if (consoleLogs) {
+        consoleLogs.send({
+            username: 'Bot Logs',
+            embeds: [embed],
+        }).catch(() => {
+            console.log('Error sending unhandled promise rejection to webhook')
+            console.log(error)
+        })
+    }
 });
 
 process.on('warning', warn => {
@@ -188,11 +259,15 @@ process.on('warning', warn => {
                 value: `\`\`\`${warn}\`\`\``,
             },
         ])
-    warnLogs.send({
-        username: 'Bot Logs',
-        embeds: [embed],
-    }).catch(() => {
-        console.log('Error sending warning to webhook')
-        console.log(warn)
-    })
+    
+    if (warnLogs) {
+        warnLogs.send({
+            username: 'Bot Logs',
+            embeds: [embed],
+        }).catch(() => {
+            console.log('Error sending warning to webhook')
+            console.log(warn)
+        })
+    }
 });
+
