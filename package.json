@@ -5,7 +5,7 @@
   "main": "./src/index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node . --trace-warnings",
+    "start": "node --require ./src/polyfill.js src/index.js --trace-warnings",
     "add-dev": "node src/dev.js"
   },
   "keywords": [
