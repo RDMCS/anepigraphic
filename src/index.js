@@ -1,7 +1,8 @@
 const Discord = require('discord.js');
 const chalk = require('chalk');
-require('dotenv').config('./.env');
+require('dotenv').config({ path: './.env' }); // FIXED
 const axios = require('axios');
+
 // Check if is up to date
 const { version } = require('.././package.json');
 axios.get('https://api.github.com/repos/CorwinDev/Discord-Bot/releases/latest').then(res => {
@@ -12,10 +13,10 @@ axios.get('https://api.github.com/repos/CorwinDev/Discord-Bot/releases/latest').
     console.log(chalk.red.bgYellow(`Failed to check if bot is up to date!`));
 });
 
-
 const webhook = require("./config/webhooks.json");
 const config = require("./config/bot.js");
 const webHooksArray = ['startLogs', 'shardLogs', 'errorLogs', 'dmLogs', 'voiceLogs', 'serverLogs', 'serverLogs2', 'commandLogs', 'consoleLogs', 'warnLogs', 'voiceErrorLogs', 'creditLogs', 'evalLogs', 'interactionLogs'];
+
 // Check if .env webhook_id and webhook_token are set
 if (process.env.WEBHOOK_ID && process.env.WEBHOOK_TOKEN) {
     for (const webhookName of webHooksArray) {
@@ -23,7 +24,6 @@ if (process.env.WEBHOOK_ID && process.env.WEBHOOK_TOKEN) {
         webhook[webhookName].token = process.env.WEBHOOK_TOKEN;
     }
 }
-
 
 const startLogs = new Discord.WebhookClient({
     id: webhook.startLogs.id,
@@ -40,10 +40,12 @@ const manager = new Discord.ShardingManager('./src/bot.js', {
     token: process.env.DISCORD_TOKEN,
     respawn: true
 });
+
 if (process.env.TOPGG_TOKEN) {
     const { AutoPoster } = require('topgg-autoposter');
     AutoPoster(process.env.TOPGG_TOKEN, manager);
 }
+
 console.clear();
 console.log(chalk.blue(chalk.bold(`System`)), (chalk.white(`>>`)), (chalk.green(`Starting up`)), (chalk.white(`...`)))
 console.log(`\u001b[0m`)
@@ -137,9 +139,7 @@ manager.on('shardCreate', shard => {
     });
 });
 
-
 manager.spawn();
-
 
 // Webhooks
 const consoleLogs = new Discord.WebhookClient({
