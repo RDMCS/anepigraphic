@@ -1,7 +1,30 @@
 const Discord = require('discord.js');
 const chalk = require('chalk');
+const express = require('express');
 require('dotenv').config({ path: './.env' }); // FIXED
 const axios = require('axios');
+
+// Webserver setup
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+app.get('/', (req, res) => {
+    res.json({ 
+        status: 'Bot is running',
+        timestamp: new Date().toISOString()
+    });
+});
+
+app.get('/health', (req, res) => {
+    res.json({ 
+        status: 'healthy',
+        uptime: process.uptime()
+    });
+});
+
+const server = app.listen(PORT, () => {
+    console.log(chalk.green(`Webserver listening on port ${PORT}`));
+});
 
 // Check if is up to date
 const { version } = require('.././package.json');
@@ -76,6 +99,8 @@ manager.on('shardCreate', shard => {
     startLogs.send({
         username: 'Bot Logs',
         embeds: [embed],
+    }).catch(() => {
+        console.log('Error sending shard creation log to webhook');
     });
 
     console.log(chalk.blue(chalk.bold(`System`)), (chalk.white(`>>`)), (chalk.green(`Starting`)), chalk.red(`Shard #${shard.id + 1}`), (chalk.white(`...`)))
@@ -94,6 +119,8 @@ manager.on('shardCreate', shard => {
         shardLogs.send({
             username: 'Bot Logs',
             embeds: [embed]
+        }).catch(() => {
+            console.log('Error sending shard death log to webhook');
         });
 
         if (process.exitCode === null) {
@@ -113,6 +140,8 @@ manager.on('shardCreate', shard => {
             shardLogs.send({
                 username: 'Bot Logs',
                 embeds: [embed]
+            }).catch(() => {
+                console.log('Error sending shard exit code log to webhook');
             });
         }
     });
@@ -125,6 +154,8 @@ manager.on('shardCreate', shard => {
         shardLogs.send({
             username: 'Bot Logs',
             embeds: [embed],
+        }).catch(() => {
+            console.log('Error sending shard disconnect log to webhook');
         });
     });
 
@@ -135,6 +166,8 @@ manager.on('shardCreate', shard => {
         shardLogs.send({
             username: 'Bot Logs',
             embeds: [embed],
+        }).catch(() => {
+            console.log('Error sending shard reconnect log to webhook');
         });
     });
 });
@@ -196,3 +229,4 @@ process.on('warning', warn => {
         console.log(warn)
     })
 });
+
